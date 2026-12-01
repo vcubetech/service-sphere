@@ -66,7 +66,8 @@ export function errorHandler(
   }
 
   if (error instanceof MulterError) {
-    res.status(400).json({ message: `Upload failed: ${error.message}` });
+    const status = error.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+    res.status(status).json({ message: `Upload failed: ${error.message}` });
     return;
   }
 

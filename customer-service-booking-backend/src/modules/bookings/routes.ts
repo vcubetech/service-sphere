@@ -5,7 +5,11 @@ import { HttpError } from '../../lib/httpError';
 import { bookingSelect, paymentSelect } from '../../lib/selects';
 import { authenticate } from '../../middleware/auth';
 import { asyncHandler } from '../../middleware/asyncHandler';
-import { removeUploadedFiles, uploadDocuments } from '../../middleware/upload';
+import {
+  removeUploadedFiles,
+  uploadDocuments,
+  uploadedFilePath,
+} from '../../middleware/upload';
 
 const router = Router();
 router.use(authenticate);
@@ -82,6 +86,35 @@ router.get(
       throw HttpError.notFound('Booking not found');
     }
     res.json(booking);
+  }),
+);
+
+/** Download one document attached to the customer's own booking. */
+router.get(
+  '/:bookingId/documents/:documentId',
+  asyncHandler(async (req, res) => {
+    const bookingId = z.string().uuid().parse(req.params.bookingId);
+    const documentId = z.string().uuid().parse(req.params.documentId);
+
+    const document = await prisma.bookingDocument.findFirst({
+      where: { id: documentId, bookingId, booking: { customerId: req.user!.id } },
+      select: { fileName: true, originalName: true, mimeType: true },
+    });
+    if (!document) {
+      throw HttpError.notFound('Document not found');
+    }
+
+    res.type(document.mimeType);
+    await new Promise<void>((resolve, reject) =>
+      res.download(uploadedFilePath(document.fileName), document.originalName, (error) =>
+        error ? reject(error) : resolve(),
+      ),
+    ).catch((error: NodeJS.ErrnoException) => {
+      if (error.code === 'ENOENT' && !res.headersSent) {
+        throw HttpError.notFound('Document file is no longer available');
+      }
+      throw error;
+    });
   }),
 );
 

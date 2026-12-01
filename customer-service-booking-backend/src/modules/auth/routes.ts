@@ -10,6 +10,13 @@ const router = Router();
 
 const BCRYPT_ROUNDS = 12;
 
+/**
+ * Compared against when the email is unknown, so a login for a missing account
+ * takes as long as one with a wrong password and doesn't reveal which emails
+ * are registered.
+ */
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync('dummy-password-for-timing', BCRYPT_ROUNDS);
+
 const email = z.string().trim().email().transform((value) => value.toLowerCase());
 
 const registerSchema = z.object({
@@ -57,10 +64,11 @@ router.post(
     const customer = await prisma.customer.findUnique({
       where: { email: input.email },
     });
-    if (
-      !customer ||
-      !(await bcrypt.compare(input.password, customer.passwordHash))
-    ) {
+    const passwordMatches = await bcrypt.compare(
+      input.password,
+      customer?.passwordHash ?? DUMMY_PASSWORD_HASH,
+    );
+    if (!customer || !passwordMatches) {
       res.status(401).json({ message: 'Invalid credentials' });
       return;
     }

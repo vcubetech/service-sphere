@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
+import { prisma } from '../config/prisma';
 import { AuthCustomer } from '../types';
 
 const JWT_ALGORITHM = 'HS256';
@@ -35,22 +36,41 @@ function verifyAccessToken(token: string): AuthCustomer | null {
   }
 }
 
+/**
+ * Requires a valid Bearer token for a customer whose account still exists and
+ * is active, so disabling an account takes effect before its token expires.
+ */
 export function authenticate(
   req: Request,
   res: Response,
   next: NextFunction,
 ): void {
-  const token = req.headers.authorization?.replace(/^Bearer\s+/i, '');
-  if (!token) {
+  const header = req.headers.authorization;
+  const match = header?.match(/^Bearer\s+(\S+)$/i);
+  if (!match) {
     res.status(401).json({ message: 'Authentication required' });
     return;
   }
 
-  const user = verifyAccessToken(token);
+  const user = verifyAccessToken(match[1]);
   if (!user) {
     res.status(401).json({ message: 'Invalid or expired token' });
     return;
   }
-  req.user = user;
-  next();
+
+  prisma.customer
+    .findUnique({ where: { id: user.id }, select: { isActive: true } })
+    .then((customer) => {
+      if (!customer) {
+        res.status(401).json({ message: 'Invalid or expired token' });
+        return;
+      }
+      if (!customer.isActive) {
+        res.status(403).json({ message: 'Account disabled' });
+        return;
+      }
+      req.user = user;
+      next();
+    })
+    .catch(next);
 }

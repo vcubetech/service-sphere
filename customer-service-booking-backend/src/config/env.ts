@@ -26,6 +26,11 @@ const envSchema = z.object({
     .default('uploads')
     .transform((dir) => path.resolve(dir)),
   TAX_RATE: z.coerce.number().min(0).max(1).default(0.18),
+  /**
+   * Number of reverse proxies in front of the app (load balancer, ingress).
+   * Needed so rate limiting sees the real client IP. 0 = exposed directly.
+   */
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
 });
 
 const parsed = envSchema.safeParse(process.env);
