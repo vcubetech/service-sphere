@@ -8,6 +8,11 @@ pipeline {
         skipDefaultCheckout(true)
     }
 
+    // Check GitHub for new commits every 2 minutes
+    triggers {
+        pollSCM('H/2 * * * *')
+    }
+
     environment {
         DEV_SERVER = 'YOUR_DEV_SERVER_IP'
         DEV_USER = 'ec2-user'
