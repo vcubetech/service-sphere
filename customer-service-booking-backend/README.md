@@ -34,6 +34,8 @@ The spec lives in [src/openapi.ts](src/openapi.ts) and documents request bodies,
 
 `npm test` fails if a route is added to or removed from a router without updating the spec, so keep them in sync.
 
+Example input and output payloads for every endpoint: [docs/API_PAYLOADS.md](docs/API_PAYLOADS.md).
+
 Demo login: `customer@demo.com` / `Demo@12345` (change before sharing or deploying).
 
 ## Endpoints
