@@ -1,0 +1,129 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// IN_CART = booked but not yet paid. Paying moves it to CONFIRMED.
+enum BookingStatus {
+  IN_CART
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  UPI
+  CARD
+  NET_BANKING
+  WALLET
+  CASH
+}
+
+model Customer {
+  id           String    @id @default(uuid())
+  name         String
+  email        String    @unique
+  phone        String?   @unique
+  passwordHash String
+  address      String?
+  city         String?
+  state        String?
+  pincode      String?
+  panNumber    String?
+  isActive     Boolean   @default(true)
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  bookings     Booking[]
+}
+
+model ServiceProvider {
+  id          String    @id @default(uuid())
+  name        String
+  description String?
+  email       String?
+  phone       String?
+  city        String?
+  rating      Decimal   @default(0) @db.Decimal(2, 1)
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  services    Service[]
+
+  @@index([city])
+}
+
+model Service {
+  id              String          @id @default(uuid())
+  providerId      String
+  provider        ServiceProvider @relation(fields: [providerId], references: [id])
+  name            String
+  category        String
+  description     String?
+  price           Decimal         @db.Decimal(10, 2)
+  durationMinutes Int?
+  isActive        Boolean         @default(true)
+  createdAt       DateTime        @default(now())
+  bookings        Booking[]
+
+  @@index([category])
+  @@index([providerId])
+}
+
+model Booking {
+  id          String            @id @default(uuid())
+  customerId  String
+  customer    Customer          @relation(fields: [customerId], references: [id])
+  serviceId   String
+  service     Service           @relation(fields: [serviceId], references: [id])
+  status      BookingStatus     @default(IN_CART)
+  /// Price of the service when it was booked, so later price changes don't affect it.
+  amount      Decimal           @db.Decimal(10, 2)
+  scheduledAt DateTime?
+  address     String?
+  notes       String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  documents   BookingDocument[]
+  payment     Payment?
+
+  @@index([customerId, status, createdAt])
+}
+
+model BookingDocument {
+  id           String   @id @default(uuid())
+  bookingId    String
+  booking      Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  originalName String
+  fileName     String
+  mimeType     String
+  size         Int
+  createdAt    DateTime @default(now())
+
+  @@index([bookingId])
+}
+
+model Payment {
+  id             String        @id @default(uuid())
+  bookingId      String        @unique
+  booking        Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  amount         Decimal       @db.Decimal(10, 2)
+  taxAmount      Decimal       @db.Decimal(10, 2)
+  totalAmount    Decimal       @db.Decimal(10, 2)
+  method         PaymentMethod
+  status         PaymentStatus @default(PENDING)
+  transactionRef String?
+  paidAt         DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+}
