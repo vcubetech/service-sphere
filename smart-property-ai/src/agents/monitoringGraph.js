@@ -153,22 +153,20 @@ async function aiAssessmentNode(s) {
     candidateAlerts: s.candidates.map(({ evidence, ...c }) => c),
   };
 
-  if (!llm) {
-    // offline fallback: template recommendations + top-scoring citations
-    const alerts = s.candidates.map((c) => ({
-      ...c,
-      recommendation: FALLBACK_ACTION[c.type] || 'Schedule a field inspection to verify.',
-      citations: (s.context || []).filter((x) => x.forType === c.type).slice(0, 2).map(cite),
-    }));
-    const overallRisk = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].find((r) => alerts.some((a) => a.severity === r)) || 'LOW';
-    return { assessment: { overallRisk, summary: s.detection.summary, mode: 'rules-only' }, alerts, ...step('ai_assessment', { mode: 'rules-only' }) };
-  }
+  if (!llm) return rulesOnlyAssessment(s);
 
   const ctx = (s.context || []).map((c) => `[${c.id}] (${c.source} — ${c.title})\n${c.content}`).join('\n\n---\n\n');
-  const res = await llm.withStructuredOutput(AssessmentSchema, { name: 'property_assessment' }).invoke([
-    { role: 'system', content: SYSTEM },
-    { role: 'user', content: `FACTS:\n${JSON.stringify(facts, null, 2)}\n\nREGULATION EXCERPTS:\n${ctx || '(none found)'}` },
-  ]);
+  let res;
+  try {
+    res = await llm.withStructuredOutput(AssessmentSchema, { name: 'property_assessment' }).invoke([
+      { role: 'system', content: SYSTEM },
+      { role: 'user', content: `FACTS:\n${JSON.stringify(facts, null, 2)}\n\nREGULATION EXCERPTS:\n${ctx || '(none found)'}` },
+    ]);
+  } catch (err) {
+    // LLM unavailable (bad key, no credits, network...) -> keep the scan working with rule-based output
+    console.warn(`[monitoring] LLM assessment failed, using rules-only: ${err.message}`);
+    return rulesOnlyAssessment(s, err.message);
+  }
 
   const byId = new Map((s.context || []).map((c) => [c.id, c]));
   const alerts = res.alerts.map((a) => ({
@@ -180,6 +178,18 @@ async function aiAssessmentNode(s) {
     alerts,
     ...step('ai_assessment', { mode: 'llm', overallRisk: res.overallRisk, alerts: alerts.length }),
   };
+}
+
+// offline fallback: template recommendations + top-scoring citations
+function rulesOnlyAssessment(s, llmError) {
+  const alerts = s.candidates.map((c) => ({
+    ...c,
+    recommendation: FALLBACK_ACTION[c.type] || 'Schedule a field inspection to verify.',
+    citations: (s.context || []).filter((x) => x.forType === c.type).slice(0, 2).map(cite),
+  }));
+  const overallRisk = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'].find((r) => alerts.some((a) => a.severity === r)) || 'LOW';
+  const mode = llmError ? 'rules-only (LLM error)' : 'rules-only';
+  return { assessment: { overallRisk, summary: s.detection.summary, mode }, alerts, ...step('ai_assessment', { mode, ...(llmError && { llmError }) }) };
 }
 
 const cite = (c) => ({ id: c.id, source: c.source, title: c.title, excerpt: c.content.slice(0, 280), score: c.score });

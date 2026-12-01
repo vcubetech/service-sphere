@@ -5,12 +5,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { prisma } from '../src/db/prisma.js';
 import { addDocument } from '../src/rag/vectorStore.js';
-import { llmEnabled } from '../src/config/index.js';
+import { embeddingsEnabled } from '../src/config/index.js';
 
 const dir = path.resolve(process.argv[2] || 'docs/knowledge');
 
 async function main() {
-  console.log(`Embeddings: ${llmEnabled ? 'OpenAI-compatible' : 'offline hashing (set OPENAI_API_KEY for semantic embeddings)'}`);
+  console.log(`Embeddings: ${embeddingsEnabled ? 'OpenAI-compatible' : 'offline hashing (set OPENAI_API_KEY for semantic embeddings)'}`);
   const files = fs.readdirSync(dir).filter((f) => /\.(md|txt)$/i.test(f));
   for (const f of files) {
     const text = fs.readFileSync(path.join(dir, f), 'utf8');

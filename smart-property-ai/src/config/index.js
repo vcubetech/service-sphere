@@ -27,3 +27,9 @@ export const config = {
 };
 
 export const llmEnabled = Boolean(config.llm.apiKey && !config.llm.apiKey.startsWith('sk-...'));
+
+// Some OpenAI-compatible providers (e.g. Anthropic) have no embeddings endpoint.
+// EMBEDDINGS_ENABLED=true|false overrides; by default it is off for Anthropic.
+const isAnthropic = /anthropic\.com/i.test(config.llm.baseURL || '');
+const embEnv = (process.env.EMBEDDINGS_ENABLED || '').toLowerCase();
+export const embeddingsEnabled = llmEnabled && (embEnv ? embEnv === 'true' : !isAnthropic);
