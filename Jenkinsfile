@@ -8,7 +8,7 @@ pipeline {
         skipDefaultCheckout(true)
     }
 
-    // Check GitHub for new commits every 2 minutes
+    // Check GitHub for new commits every two minutes
     triggers {
         pollSCM('H/2 * * * *')
     }
